@@ -64,7 +64,17 @@ function StateLedgerXML._writeTable(xml, basePath, tbl, visited, depth)
     for k, v in pairs(tbl) do
         local keyType = type(k)
         local valType = type(v)
+        -- A number key is written like a number value (%.17g), so it comes back as the same
+        -- double (tostring keeps only 14 digits). A non-finite key (+-inf) cannot be read back
+        -- the same on every platform, so the entry is skipped with a warning.
+        local keyStr = nil
+        if keyType == "number" then
+            keyStr = numberToString(k)
+        elseif keyType == "string" then
+            keyStr = k
+        end
         local writable = (keyType == "string" or keyType == "number")
+            and keyStr ~= nil
             and (valType == "string" or valType == "number"
                  or valType == "boolean" or valType == "table")
 
@@ -73,7 +83,7 @@ function StateLedgerXML._writeTable(xml, basePath, tbl, visited, depth)
                 keyType, valType, basePath)
         else
             local ePath = string.format("%s.e(%d)", basePath, index)
-            xml:setString(ePath .. "#k", tostring(k))
+            xml:setString(ePath .. "#k", keyStr)
             xml:setString(ePath .. "#kt", keyType == "number" and "n" or "s")
 
             if valType == "table" then
@@ -82,7 +92,7 @@ function StateLedgerXML._writeTable(xml, basePath, tbl, visited, depth)
             elseif valType == "number" then
                 local s = numberToString(v)
                 if s == nil then
-                    SLLogger.warning("serialize: non-finite number at '%s#%s', storing 0", basePath, tostring(k))
+                    SLLogger.warning("serialize: non-finite number at '%s#%s', storing 0", basePath, keyStr)
                     s = "0"
                 end
                 xml:setString(ePath .. "#t", "num")
